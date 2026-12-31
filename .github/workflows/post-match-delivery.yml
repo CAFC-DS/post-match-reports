@@ -15,13 +15,6 @@ on:
         description: "Publish the generated PDFs as a private release"
         default: false
         type: boolean
-  schedule:
-    # Sunday (post-Saturday match), Wednesday and Thursday (post-Tuesday or
-    # -Wednesday midweek match) -- covers both midweek slots since which one
-    # a fixture lands on varies. Fires at both 11:00 and 12:00 UTC; the gate
-    # below picks whichever one is noon London time (GMT/BST shifts by an
-    # hour), so it still runs exactly once per day.
-    - cron: "0 11-12 * * 0,3,4"
 
 concurrency:
   group: post-match-delivery
@@ -48,34 +41,18 @@ jobs:
       DVMS_DATABASE: CAFC_DB
       CAFC_DVMS_CACHE: ${{ github.workspace }}/.cache/cafc-dvms
     steps:
-      - name: Gate London schedule
-        id: gate
-        shell: bash
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          elif [ "$(TZ=Europe/London date +%H)" = "12" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
+      - uses: actions/checkout@v4
 
-      - if: steps.gate.outputs.run == 'true'
-        uses: actions/checkout@v4
-
-      - if: steps.gate.outputs.run == 'true'
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.10"
           cache: pip
 
       - name: Install browser
-        if: steps.gate.outputs.run == 'true'
         id: chrome
         uses: browser-actions/setup-chrome@v1
 
       - name: Install report dependencies
-        if: steps.gate.outputs.run == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0
@@ -83,7 +60,6 @@ jobs:
           pip install -r reports/set_piece/requirements.txt
 
       - name: Restore DVMS cache
-        if: steps.gate.outputs.run == 'true'
         uses: actions/cache@v4
         with:
           path: .cache/cafc-dvms
@@ -94,7 +70,6 @@ jobs:
             dvms-v2-${{ runner.os }}-
 
       - name: Restore set-piece league events cache
-        if: steps.gate.outputs.run == 'true'
         uses: actions/cache@v4
         with:
           # Without this, every run does a full-season "select *" from
@@ -108,7 +83,6 @@ jobs:
             set-piece-league-events-${{ runner.os }}-
 
       - name: Write Snowflake private key
-        if: steps.gate.outputs.run == 'true'
         env:
           SNOWFLAKE_PRIVATE_KEY_PEM: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
         run: |
@@ -126,7 +100,6 @@ jobs:
         # depending on the rest of this job -- including the flaky
         # Chromium/weasyprint steps -- completing so the automatic post-job
         # cache save can run.
-        if: steps.gate.outputs.run == 'true'
         id: warm_cache
         working-directory: reports/set_piece
         run: |
@@ -145,14 +118,13 @@ jobs:
           echo "warmed=true" >> "$GITHUB_OUTPUT"
 
       - name: Save set-piece league events cache
-        if: steps.gate.outputs.run == 'true' && steps.warm_cache.outputs.warmed == 'true'
+        if: steps.warm_cache.outputs.warmed == 'true'
         uses: actions/cache/save@v4
         with:
           path: reports/set_piece/data/processed
           key: set-piece-league-events-${{ runner.os }}-${{ github.run_id }}
 
       - name: Resolve fixture
-        if: steps.gate.outputs.run == 'true'
         id: fixture
         env:
           EXPLICIT_IMPECT: ${{ inputs.impect_match_id }}
@@ -242,7 +214,7 @@ jobs:
         if: >-
           steps.fixture.outputs.ready == 'true' &&
           steps.release.outputs.exists == 'false' &&
-          (github.event_name == 'schedule' || inputs.archive_release)
+          inputs.archive_release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: match-${{ steps.fixture.outputs.impect_id }}
