@@ -2,7 +2,7 @@
 
 The production bundle contains the 16-page expanded analyst report, the
 one-page board report, and the light/hybrid/player-table set-piece report.
-Scheduled runs never publish partial or fallback bundles. Emailing is manual.
+Runs never publish partial or fallback bundles. Emailing is manual.
 
 ## GitHub configuration
 
@@ -17,7 +17,8 @@ Set these repository/environment variables:
 
 ## Operating model
 
-The scheduled workflow checks five times per London day. A published private
+The workflow has no schedule: start it by hand from GitHub Actions (Run
+workflow) when a report is needed, once the match data is in. A published private
 release tagged `match-<impect-id>` contains all three PDFs plus `manifest.json`
 and prevents duplicate generation. Download those PDFs from the release and
 attach them to the existing Outlook distribution-list email manually.
